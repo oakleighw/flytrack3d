@@ -163,6 +163,11 @@ class MMDetSahiDetector(SahiDetector):
         from .mmdet_remote import DEFAULT_PYTHON
 
         super().__init__({"python": DEFAULT_PYTHON, "mmdet_repo": None, **cfg})
+        # SahiDetector.DEFAULTS fills in model_type "ultralytics" and image_size, which don't apply
+        # here (mmdet loads the model, and its test pipeline sizes the image); drop them so reports
+        # don't show an Ultralytics model type. Both are in NON_CACHE_KEYS, so the cache key is unchanged.
+        for key in ("model_type", "image_size"):
+            self.cfg.pop(key, None)
         if not self.cfg.get("config_path"):
             raise ValueError(f"Model '{self.name}': type 'mmdet_sahi' needs 'config_path'.")
 
