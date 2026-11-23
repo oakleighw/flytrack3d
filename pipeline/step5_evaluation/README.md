@@ -11,5 +11,6 @@ Runs the enabled detectors on the detection source (`configs/shared/detection_so
 - **Charts:** `summary.png` next to each `summary.txt`: AP per IoU and by object size, P/R/F1, and (batch) AP per input.
 - **MMDetection models:** `"type": "mmdet_sahi"` evaluates a DINO / RT-DETR / ... checkpoint with the same SAHI slicing and merging as the YOLO models, and the same reports. The ground truth stays in YOLO format; no COCO conversion is needed.
 - **Optional:** track plots and annotated videos.
-- **Cache:** predictions are cached and reused while the model and frames are unchanged.
+- **Output folder:** results go to `output/run_<datetime>/`, or to `output/<name>/` with `--run-name <name>` (refused if that folder exists).
+- **Cache:** predictions are cached and reused while the model and frames are unchanged. Only `run_*` folders are searched, so a `--run-name` folder's predictions are not reused by later runs.
 - **Batch source:** with a batch source (`shared/detection_source.batch.example.json`), each camera video becomes one input of the run, and that run is what the 3D scripts (steps 7 to 9) work on.
