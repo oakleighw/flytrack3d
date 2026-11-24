@@ -32,11 +32,13 @@ from tqdm import tqdm
 from common.datasets import Dataset, dataset_summary, discover_batch, discover_inputs, iter_frame_images, load_dataset
 from visualise.boxes.video import save_videos
 from visualise.charts.evaluation import save_detection_charts
-from visualise.metrics.detection import format_batch_table, format_comparison, format_model_report, headline
+from visualise.metrics.detection import (format_batch_table, format_comparison, format_domain_table,
+                                         format_model_report, headline)
 from visualise.plots2d.track_plots import save_track_plots
 
 from .detectors import Detector, build_detector
 from .metrics import COCO_AREA_RANGES, COCO_IOUS, evaluate_detections
+from .test_domains import DEFAULT_CLADDING_PATTERN, GROUP_LABEL, GROUPS, group_of, split_inputs
 from .predictions import (PARAMS_FILE, PRED_DIR, find_cached_predictions, load_predictions, make_cache_key,
                           save_predictions)
 
@@ -141,6 +143,8 @@ def eval_settings(config: dict) -> dict:
         "pr_iou_thresholds": ev.get("pr_iou_thresholds", [0.2, 0.5]),
         "max_dets_per_image": int(ev.get("max_dets_per_image", 100)),
         "pr_conf_threshold": ev.get("pr_conf_threshold", 0.25),
+        "domain_split": bool(ev.get("domain_split", True)),
+        "cladding_pattern": ev.get("cladding_pattern", DEFAULT_CLADDING_PATTERN),
     }
 
 
@@ -305,6 +309,34 @@ def pooled_info(detector: Detector, infos: list[dict]) -> dict:
     }
 
 
+def domain_split(item_out: dict, item_keys: dict[str, list[str]], gts: dict, detectors: list[Detector],
+                 es: dict) -> dict | None:
+    """Control vs cladding groups of a batch, each checked against the model's training data and
+    pooled (detection.test_domains). None, with a note, if it fails, so the rest of the report stands."""
+    try:
+        split = split_inputs(list(item_out), {d.name: d.cfg for d in detectors}, es["cladding_pattern"])
+        groups, sizes = {}, {}
+        for det in detectors:
+            members: dict[tuple, list[str]] = {}
+            for name in item_out:
+                if det.name in item_out[name]:
+                    members.setdefault(group_of(split, name, det.name), []).append(name)
+            groups[det.name], sizes[det.name] = {}, {}
+            for g in GROUPS:
+                if g not in members:
+                    continue
+                keys = [k for n in members[g] for k in item_keys[n]]
+                preds = {k: v for n in members[g] for k, v in item_out[n][det.name]["preds"].items()}
+                label = GROUP_LABEL[g]
+                groups[det.name][label] = evaluate({k: gts[k] for k in keys}, preds, model_conf(det, es), es)
+                sizes[det.name][label] = (len(members[g]), len(keys), int(sum(len(gts[k]) for k in keys)))
+        table = format_domain_table(split, groups, sizes, es["cladding_pattern"])
+        return {"split": split, "groups": groups, "table": table}
+    except Exception as e:  # never lose the main report over this section
+        print(f"\nControl vs cladding split failed, left out of the report: {type(e).__name__}: {e}")
+        return None
+
+
 def run_batch(batch_cfg: dict, run_dir: Path, metadata: dict, detectors: list[Detector], output_root: Path,
               es: dict, vis: dict, force_inference: bool, save_video: bool, save_track_plot: bool) -> None:
     pairs, warnings = discover_batch(batch_cfg)
@@ -315,7 +347,7 @@ def run_batch(batch_cfg: dict, run_dir: Path, metadata: dict, detectors: list[De
     for w in warnings:
         print(f"  WARNING: {w}")
 
-    item_out, item_info, all_frames, skipped = {}, {}, [], list(warnings)
+    item_out, item_info, item_keys, all_frames, skipped = {}, {}, {}, [], list(warnings)
     class_names: dict = {}
     bar = tqdm(pairs, desc="Batch", unit="input", dynamic_ncols=True)
     for i, pair in enumerate(bar, 1):
@@ -340,6 +372,7 @@ def run_batch(batch_cfg: dict, run_dir: Path, metadata: dict, detectors: list[De
         for m in out.values():
             m.pop("report")  # pooled reports are rebuilt below; keep memory to preds only
         item_out[name], item_info[name] = out, ds_info
+        item_keys[name] = [f.key for f in ds.frames]
         all_frames += ds.frames
         class_names = class_names or ds.class_names
     bar.close()
@@ -370,18 +403,23 @@ def run_batch(batch_cfg: dict, run_dir: Path, metadata: dict, detectors: list[De
     if comparison:
         print("\n" + comparison)
     print("\n" + table)
+    domain = domain_split(item_out, item_keys, gts, detectors, es) if es["domain_split"] else None
+    if domain:
+        print("\n" + domain["table"])
     if skipped:
         print("\nSkipped:\n" + "\n".join(f"  {s}" for s in skipped))
 
     header = summary_header(run_dir.name, pooled_ds_info, es)
     header[1:1] = [f"Batch inputs   : {len(item_out)} evaluated, {len(skipped)} skipped"]
     write_results(run_dir, header, pooled,
-                  extra=["", table] + (["", "Skipped:"] + [f"  {s}" for s in skipped] if skipped else []),
+                  extra=["", table] + (["", domain["table"]] if domain else [])
+                  + (["", "Skipped:"] + [f"  {s}" for s in skipped] if skipped else []),
                   per_input={n: {m: o["results"] for m, o in out.items()} for n, out in item_out.items()})
     # Run-level metrics.json / metrics.csv also carry every input's results.
     (run_dir / "metrics.json").write_text(json.dumps({
         "pooled": {n: p["results"] for n, p in pooled.items()},
         "inputs": {n: {m: o["results"] for m, o in out.items()} for n, out in item_out.items()},
+        **({"domain_split": {k: domain[k] for k in ("split", "groups")}} if domain else {}),
     }, indent=2))
     rows = [{"input": "ALL (pooled)", **flatten_row(n, p["info"], p["results"])} for n, p in pooled.items()]
     rows += [{"input": n, **flatten_row(m, o["info"], o["results"])}

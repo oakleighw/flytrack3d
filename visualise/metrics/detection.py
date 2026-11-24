@@ -139,3 +139,66 @@ def headline(name: str, info: dict, results: dict) -> str:
     return (f"    {name:<28} P{tag} {fmt(at['precision'])}  R{tag} {fmt(at['recall'])}  "
             f"F1 {fmt(at['f1'])}  {maps}  [{info['timing'].get('ms_per_frame')} ms/frame, "
             f"{'cached' if info['prediction_source'] != 'inference' else 'inference'}]")
+
+
+def format_domain_table(split: dict, group_results: dict[str, dict], group_sizes: dict[str, dict],
+                        pattern: str) -> str:
+    """Control vs cladding section of a batch run (see detection.test_domains): which inputs are in
+    which group for each model, WARNINGs for inputs seen in training, and the pooled AP of each group.
+    group_results = {model: {group label: results}}, group_sizes = {model: {label: (inputs, frames, GT)}}."""
+    lines = ["=" * 78, " CONTROL vs CLADDING (each group pooled; all sizes; AP over every saved box)", "=" * 78,
+             f"  Domain     : cladding = input name matches '{pattern}' (evaluation.cladding_pattern); "
+             "control = the rest",
+             "  Same day   : the model's training data has the same recording at another time, or another "
+             "recording that day (unseen frames)",
+             "  SEEN       : the training data has frames of the same recording whose time overlaps; "
+             "left out of the other groups", ""]
+    seen = [(n, m, d) for n, item in split["inputs"].items() for m, (s, d) in item["status"].items() if s == "seen"]
+    for n, m, d in seen:
+        lines.append(f"  WARNING: {n} is SEEN in the training data of {m} ({d})")
+    for m, err in split["errors"].items():
+        lines.append(f"  WARNING: training data of {m} could not be read ({err}); its inputs count as unseen")
+    for m, p in split["training_data"].items():
+        if p is None and m not in split["errors"]:
+            lines.append(f"  WARNING: training data of {m} not found (set training_data in its model config); "
+                         "its inputs count as unseen")
+    if len(lines) > 7:
+        lines.append("")
+
+    width = max(len(n) for n in split["inputs"]) + 2
+    lines.append("  " + f"{'input':<{width}}{'domain':<10}status per model")
+    for n, item in split["inputs"].items():
+        by_status: dict[str, list[str]] = {}
+        for m, (s, _) in item["status"].items():
+            by_status.setdefault(s, []).append(m)
+        if len(by_status) == 1:
+            text = f"{next(iter(by_status))} (all models)"
+        else:
+            text = " | ".join(f"{s}: {', '.join(ms)}" for s, ms in by_status.items())
+        lines.append("  " + f"{n:<{width}}{item['domain']:<10}{text}")
+        details = {}
+        for m, (s, d) in item["status"].items():
+            if s in ("same_day", "seen") and d:
+                details.setdefault(d, []).append(m)
+        for d, ms in details.items():
+            lines.append("  " + " " * (width + 10) + f"  {', '.join(ms)}: {d}")
+    lines.append("")
+    for m, p in split["training_data"].items():
+        lines.append(f"  training data  {m}: {p or 'not found'}")
+
+    labels = list(dict.fromkeys(label for g in group_results.values() for label in g))
+    if not labels:
+        return "\n".join(lines)
+    first = next(r for g in group_results.values() for r in g.values())
+    col = max(AP_COL, max(len(lb) for lb in labels) + 2)
+    mwidth = max(24, max(len(m) for m in group_results) + 2)
+    for i, map_name in enumerate(first["average_precision"]):
+        lines += ["", "  " + f"{map_name:<{mwidth}}" + "".join(f"{lb:>{col}}" for lb in labels)]
+        for m, groups in group_results.items():
+            vals = [ap_values(groups[lb])[i] if lb in groups else None for lb in labels]
+            lines.append("  " + f"{m:<{mwidth}}" + "".join(f"{fmt(v):>{col}}" for v in vals))
+    lines += ["", "  " + f"{'inputs / frames / GT':<{mwidth}}" + "".join(f"{lb:>{col}}" for lb in labels)]
+    for m, sizes in group_sizes.items():
+        lines.append("  " + f"{m:<{mwidth}}" + "".join(
+            f"{('%d / %d / %d' % sizes[lb]) if lb in sizes else '-':>{col}}" for lb in labels))
+    return "\n".join(lines)

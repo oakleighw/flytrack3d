@@ -4,7 +4,7 @@
   "_readme": "Template only. Copy to evaluation.json in this folder, fill it in and delete the '_example' line; the main_*.py scripts refuse to run a config that still has it. Shared: other configs pull it in with \"_include\", so it is set once. The metric and 2D visualisation settings of step 5, which step 8 reuses when it scores its tracks in 2D.",
 
   "evaluation": {
-    "_readme": "AP is computed over every saved prediction (down to the models' inference confidence_threshold, 0.001 by default), so it covers the whole precision-recall curve. pr_conf_threshold = the operating point for P/R/F1 (0.25; null = every saved prediction); 'best F1' searches every confidence. The visualisation conf_threshold (boxes drawn in videos and track plots) null = pr_conf_threshold.",
+    "_readme": "AP is computed over every saved prediction (down to the models' inference confidence_threshold, 0.001 by default), so it covers the whole precision-recall curve. pr_conf_threshold = the operating point for P/R/F1 (0.25; null = every saved prediction); 'best F1' searches every confidence. The visualisation conf_threshold (boxes drawn in videos and track plots) null = pr_conf_threshold. domain_split = add the control vs cladding section to batch reports (each group pooled, inputs checked against each model's training data for same-day and seen frames); cladding_pattern = the regex an input name must match to count as cladding (the rest are control).",
     "map_iou_thresholds": {
       "mAP@0.2": [0.2],
       "mAP@0.5": [0.5],
@@ -13,6 +13,8 @@
     "pr_iou_thresholds": [0.2, 0.5],
     "pr_conf_threshold": 0.25,
     "max_dets_per_image": 100,
+    "domain_split": true,
+    "cladding_pattern": "(?:^|_)ft\\d+_c\\d+_",
     "area_ranges": {
       "all": [0, 1e10],
       "small": [0, 1024],
