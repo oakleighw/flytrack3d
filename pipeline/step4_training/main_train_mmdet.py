@@ -4,7 +4,7 @@ The upstream recipe, dataset, batch / gradient accumulation, GPU, epochs, LR sch
 W&B project come from the config, per model under "models". The LR is scaled linearly from the
 recipe's total batch to batch x accumulation. Training runs in the openmmlab env's Python. The run
 is written to output/training/<wandb_project>/<run name>/ (_2, _3, ... if that name is taken),
-keeping the latest epochs and best_coco_fitness_epoch_N.pth (best by 0.1 mAP50 + 0.9 mAP50-95).
+keeping the latest epochs and best_coco_fitness_epoch_N.pth (best by mAP50-95, the Ultralytics 8.4+ fitness).
 To evaluate it, give the run name as the model_path of an "mmdet_sahi" model in the config.
 
 From the IDE: edit the SETTINGS block below and press Run (or F5).

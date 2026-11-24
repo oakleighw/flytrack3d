@@ -12,7 +12,7 @@ linearly against the recipe's total batch), the epochs and LR schedule, the seed
 and W&B. Everything else (model, pipeline, augmentation, optimizer) stays as the recipe has it.
 With --dump-config the merged config is written there and nothing is trained.
 
-Also defines FitnessHook, which adds the Ultralytics fitness score (0.1 mAP50 + 0.9 mAP50-95) to the
+Also defines FitnessHook, which adds the Ultralytics (8.4+) fitness score (mAP50-95 alone) to the
 validation metrics as coco/fitness, so CheckpointHook can keep the best epoch by it.
 """
 
@@ -38,7 +38,7 @@ class FitnessHook(Hook):
     priority = 'NORMAL'
 
     def __init__(self, map50_key='coco/bbox_mAP_50', map_key='coco/bbox_mAP',
-                 out_key='coco/fitness', w_map50=0.1, w_map=0.9):
+                 out_key='coco/fitness', w_map50=0.0, w_map=1.0):
         self.map50_key, self.map_key, self.out_key = map50_key, map_key, out_key
         self.w_map50, self.w_map = w_map50, w_map
 
