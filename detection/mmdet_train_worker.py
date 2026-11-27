@@ -179,6 +179,9 @@ def build_config(spec):
         # detector, so point it at this run's own latest checkpoint instead.
         with open(os.path.join(spec['work_dir'], 'last_checkpoint')) as fh:
             cfg.load_from = fh.read().strip()
+        # When continuing the same W&B run (WANDB_RUN_ID + WANDB_RESUME), its stored config still
+        # has the original load_from; let the changed value through instead of raising ConfigError.
+        cfg.visualizer.vis_backends[-1]['init_kwargs']['allow_val_change'] = True
 
     summary = (f"batch {batch} x accumulation {accum} = effective {batch * accum} "
                f"(recipe total {recipe_total}); lr {base_lr:g} x {batch * accum / recipe_total:g} "
