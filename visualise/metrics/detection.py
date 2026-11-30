@@ -150,7 +150,7 @@ def format_domain_table(split: dict, group_results: dict[str, dict], group_sizes
              f"  Domain     : cladding = input name matches '{pattern}' (evaluation.cladding_pattern); "
              "control = the rest",
              "  Same day   : the model's training data has the same recording at another time, or another "
-             "recording that day (unseen frames)",
+             "recording of the same experiment day by its label, e.g. c02, not the filename date (unseen frames)",
              "  SEEN       : the training data has frames of the same recording whose time overlaps; "
              "left out of the other groups", ""]
     seen = [(n, m, d) for n, item in split["inputs"].items() for m, (s, d) in item["status"].items() if s == "seen"]

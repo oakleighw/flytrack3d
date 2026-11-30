@@ -9,11 +9,15 @@ images of each model, by the recording the file names come from:
     seen      the training data has frames of the same recording (any camera) whose time range
               overlaps the input's, or the same recording where either time range is unknown
               (flagged as "possible"). Reported with a WARNING and left out of the group AP.
-    same_day  the training data has the same recording at a different time, or another recording
-              from the same day. Still unseen frames, but reported in a column of its own.
+    same_day  the training data has the same recording at a different time, or another clip of the
+              same experiment day. Still unseen frames, but reported in a column of its own.
     unseen    neither.
     unknown   the model's training data could not be found (training_data in the model config
               sets it: a data.yaml, train.txt, image folder or COCO json).
+
+The experiment day is the trial label in the name (ft3_c02_... = cladding day 2, ft3_11_... = control
+day 11), NOT the date: the cameras' dates and times are wrong. The timestamp is only used as an
+identifier of the recording. Clips with no day label (ft3_training1, ft2 datasets) share no day.
 
 The groups are pooled the way the batch's ALL row is: one precision-recall curve over the frames of
 every input in the group, not an average of per-input AP.
@@ -29,6 +33,8 @@ from pathlib import Path
 DEFAULT_CLADDING_PATTERN = r"(?:^|_)ft\d+_c\d+_"
 
 _STAMP = re.compile(r"(?<!\d)(\d{6})-(\d{4,6})(?!\d)")                  # 260720-133313 (ft2 names: 250821-0756)
+# ft3_c02_260628-..., ft3_11_260627-..., ft3_1_snippet_...; the lookahead skips ft2_3_fulldataset_ and ft3_training1_
+_DAY = re.compile(r"(?:^|_)(ft\d+)_(c?)0*(\d+)_(?=\d{6}-\d{4}|snippet)")
 _RANGE = re.compile(r"(?:sliced|snip)_(\d+)_(\d+)_(\d+)_(\d+)_(\d+)_(\d+)")  # sliced_00_29_30_00_29_56
 _CAMERA = re.compile(r"^_(.+?)_session")
 _FRAME_SUFFIX = re.compile(r"_(?:frame_\d+|empty_b\d+).*$")
@@ -38,8 +44,8 @@ _IMAGE_EXT = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp"}
 @dataclass(frozen=True)
 class Source:
     """Where a clip (or a training tile) was cut from."""
-    date: str                                  # YYMMDD
-    recording: str                             # YYMMDD-HHMMSS, the recording start
+    day: str | None                            # experiment day from the trial label, e.g. ft3_c2, ft3_11
+    recording: str | None                      # YYMMDD-HHMMSS, only an identifier (the clock is wrong)
     camera: str | None
     start_s: int | None                        # slice range within the recording, seconds
     end_s: int | None
@@ -52,16 +58,17 @@ class Source:
 
 
 def parse_source(name: str) -> Source | None:
-    m = _STAMP.search(name)
-    if not m:
-        return None
+    m, d = _STAMP.search(name), _DAY.search(name)
+    day = f"{d.group(1)}_{d.group(2)}{d.group(3)}" if d else None
+    if not m:                                  # e.g. ft3_1_snippet_33m29s_bottom: a day but no recording
+        return Source(day, None, None, None, None) if day else None
     cam = _CAMERA.match(name[m.end():])
     r = _RANGE.search(name, m.end())
     start = end = None
     if r:
         h1, m1, s1, h2, m2, s2 = map(int, r.groups())
         start, end = h1 * 3600 + m1 * 60 + s1, h2 * 3600 + m2 * 60 + s2
-    return Source(date=m.group(1), recording=f"{m.group(1)}-{m.group(2)}", camera=cam.group(1) if cam else None,
+    return Source(day=day, recording=f"{m.group(1)}-{m.group(2)}", camera=cam.group(1) if cam else None,
                   start_s=start, end_s=end)
 
 
@@ -150,12 +157,13 @@ def training_data_path(model_cfg: dict) -> Path | None:
 _SOURCES_CACHE: dict[str, dict[str, list[Source]]] = {}
 
 
-def training_sources(path: Path) -> dict[str, list[Source]]:
-    """{recording: [Source per training clip]} of the images in a training set (cached)."""
+def training_sources(path: Path) -> dict[str | None, list[Source]]:
+    """{recording: [Source per training clip]} of the images in a training set (cached).
+    Clips with a day but no recording timestamp are under None."""
     key = str(path)
     if key not in _SOURCES_CACHE:
         clips = {_FRAME_SUFFIX.sub("", Path(n).stem) for n in _images_from(path)}
-        by_rec: dict[str, set[Source]] = {}
+        by_rec: dict[str | None, set[Source]] = {}
         for c in clips:
             s = parse_source(c)
             if s:
@@ -173,8 +181,8 @@ def classify(name: str, sources: dict[str, list[Source]] | None) -> tuple[str, s
         return "unknown", "training data not found"
     src = parse_source(name)
     if src is None:
-        return "unseen", "no recording timestamp in the name, not checked"
-    same_rec = sources.get(src.recording, [])
+        return "unseen", "no recording timestamp or day label in the name, not checked"
+    same_rec = sources.get(src.recording, []) if src.recording else []
     for t in same_rec:
         if src.start_s is None or t.start_s is None:
             return "seen", f"possible: same recording ({t.camera}, {t.range_text()}), time range unknown"
@@ -183,9 +191,10 @@ def classify(name: str, sources: dict[str, list[Source]] | None) -> tuple[str, s
     if same_rec:
         return "same_day", "same recording, other time: " + ", ".join(
             f"{t.camera} {t.range_text()}" for t in same_rec)
-    day = sorted({t.recording for rec, ts in sources.items() for t in ts if t.date == src.date})
+    day = sorted({t.recording or "no timestamp" for ts in sources.values() for t in ts
+                  if src.day and t.day == src.day})
     if day:
-        return "same_day", "same day, other recording(s): " + ", ".join(day)
+        return "same_day", f"same day ({src.day}), other recording(s): " + ", ".join(day)
     return "unseen", ""
 
 

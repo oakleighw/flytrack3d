@@ -12,3 +12,6 @@ __pycache__/
 # Evaluation outputs (predictions, metrics, videos; metadata contains local paths)
 output/
 weights/*.pt
+
+# One-off training queue for the paper (local only)
+/pipeline/step4_training/run_paper_queue.sh
