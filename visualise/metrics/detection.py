@@ -142,17 +142,24 @@ def headline(name: str, info: dict, results: dict) -> str:
 
 
 def format_domain_table(split: dict, group_results: dict[str, dict], group_sizes: dict[str, dict],
-                        pattern: str) -> str:
+                        pattern: str, group_status: dict[str, dict] | None = None,
+                        days: dict[str, str | None] | None = None) -> str:
     """Control vs cladding section of a batch run (see detection.test_domains): which inputs are in
     which group for each model, WARNINGs for inputs seen in training, and the pooled AP of each group.
-    group_results = {model: {group label: results}}, group_sizes = {model: {label: (inputs, frames, GT)}}."""
+    group_results = {model: {group label: results}}, group_sizes = {model: {label: (inputs, frames, GT)}},
+    group_status = {model: {label: status}} of the pooled domain / day groups, days = {input: day label}."""
+    days = days or {}
     lines = ["=" * 78, " CONTROL vs CLADDING (each group pooled; all sizes; AP over every saved box)", "=" * 78,
              f"  Domain     : cladding = input name matches '{pattern}' (evaluation.cladding_pattern); "
              "control = the rest",
              "  Same day   : the model's training data has the same recording at another time, or another "
              "recording of the same experiment day by its label, e.g. c02, not the filename date (unseen frames)",
              "  SEEN       : the training data has frames of the same recording whose time overlaps; "
-             "left out of the other groups", ""]
+             "left out of the other groups",
+             "  (all)      : Control (all) / Cladding (all) pool every input of the domain, unseen and same day",
+             "  Day groups : every input of one experiment day pooled, by the trial label after ftN_ "
+             "(ft3_c02_ -> C02, ft3_8_ -> Day 8), never the filename date", ""]
+    header_len = len(lines)
     seen = [(n, m, d) for n, item in split["inputs"].items() for m, (s, d) in item["status"].items() if s == "seen"]
     for n, m, d in seen:
         lines.append(f"  WARNING: {n} is SEEN in the training data of {m} ({d})")
@@ -162,11 +169,12 @@ def format_domain_table(split: dict, group_results: dict[str, dict], group_sizes
         if p is None and m not in split["errors"]:
             lines.append(f"  WARNING: training data of {m} not found (set training_data in its model config); "
                          "its inputs count as unseen")
-    if len(lines) > 7:
+    if len(lines) > header_len:
         lines.append("")
 
     width = max(len(n) for n in split["inputs"]) + 2
-    lines.append("  " + f"{'input':<{width}}{'domain':<10}status per model")
+    dwidth = max([len("day")] + [len(d) for d in days.values() if d]) + 2
+    lines.append("  " + f"{'input':<{width}}{'domain':<10}{'day':<{dwidth}}status per model")
     for n, item in split["inputs"].items():
         by_status: dict[str, list[str]] = {}
         for m, (s, _) in item["status"].items():
@@ -175,13 +183,13 @@ def format_domain_table(split: dict, group_results: dict[str, dict], group_sizes
             text = f"{next(iter(by_status))} (all models)"
         else:
             text = " | ".join(f"{s}: {', '.join(ms)}" for s, ms in by_status.items())
-        lines.append("  " + f"{n:<{width}}{item['domain']:<10}{text}")
+        lines.append("  " + f"{n:<{width}}{item['domain']:<10}{days.get(n) or '-':<{dwidth}}{text}")
         details = {}
         for m, (s, d) in item["status"].items():
             if s in ("same_day", "seen") and d:
                 details.setdefault(d, []).append(m)
         for d, ms in details.items():
-            lines.append("  " + " " * (width + 10) + f"  {', '.join(ms)}: {d}")
+            lines.append("  " + " " * (width + 10 + dwidth) + f"  {', '.join(ms)}: {d}")
     lines.append("")
     for m, p in split["training_data"].items():
         lines.append(f"  training data  {m}: {p or 'not found'}")
@@ -190,7 +198,8 @@ def format_domain_table(split: dict, group_results: dict[str, dict], group_sizes
     if not labels:
         return "\n".join(lines)
     first = next(r for g in group_results.values() for r in g.values())
-    col = max(AP_COL, max(len(lb) for lb in labels) + 2)
+    size_cells = [len("%d / %d / %d" % s) for sz in group_sizes.values() for s in sz.values()]
+    col = max(AP_COL, max(len(lb) for lb in labels) + 2, max(size_cells, default=0) + 2)
     mwidth = max(24, max(len(m) for m in group_results) + 2)
     for i, map_name in enumerate(first["average_precision"]):
         lines += ["", "  " + f"{map_name:<{mwidth}}" + "".join(f"{lb:>{col}}" for lb in labels)]
@@ -201,4 +210,28 @@ def format_domain_table(split: dict, group_results: dict[str, dict], group_sizes
     for m, sizes in group_sizes.items():
         lines.append("  " + f"{m:<{mwidth}}" + "".join(
             f"{('%d / %d / %d' % sizes[lb]) if lb in sizes else '-':>{col}}" for lb in labels))
+    if group_status:
+        slabels = list(dict.fromkeys(lb for g in group_status.values() for lb in g))
+        scol = max([col] + [len(s) + 2 for g in group_status.values() for s in g.values()])
+        lines += ["", "  " + f"{'status (pooled groups)':<{mwidth}}" + "".join(f"{lb:>{scol}}" for lb in slabels)]
+        for m, st in group_status.items():
+            lines.append("  " + f"{m:<{mwidth}}" + "".join(f"{st.get(lb, '-'):>{scol}}" for lb in slabels))
+    return "\n".join(lines)
+
+
+def format_paper_rows(rows: list[dict], columns: list[str]) -> str:
+    """PAPER ROWS section: the paper_rows.csv rows (3 d.p.), transposed so each model is a column."""
+    lines = ["=" * 78, " PAPER ROWS (3 d.p.; same values as paper_rows.csv)", "=" * 78,
+             "  AP50 / AP50:95 / APS / APM / APL (AP50:95 by size) / FPS: all inputs pooled. FPS: frames / inference "
+             "seconds, from the run that made the predictions",
+             "  Control (all), Cladding (all) and day groups: AP50 and AP50:95 pooled over the group "
+             "(SEEN inputs left out); <group> status: unseen / same_day as in the section above",
+             "  BestF1@0.5: the confidence with the best F1 at IoU 0.5, and P, R, F1 there", ""]
+    fields = [c for c in columns if c != "model"]
+    width = max(len(c) for c in fields) + 2
+    col = max(len(r["model"]) for r in rows) + 2
+    cell = lambda v: "-" if v in ("", None) else str(v)
+    lines.append("  " + f"{'':<{width}}" + "".join(f"{r['model']:>{col}}" for r in rows))
+    for c in fields:
+        lines.append("  " + f"{c:<{width}}" + "".join(f"{cell(r.get(c)):>{col}}" for r in rows))
     return "\n".join(lines)

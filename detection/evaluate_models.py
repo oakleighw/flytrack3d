@@ -33,12 +33,13 @@ from common.datasets import Dataset, dataset_summary, discover_batch, discover_i
 from visualise.boxes.video import save_videos
 from visualise.charts.evaluation import save_detection_charts
 from visualise.metrics.detection import (format_batch_table, format_comparison, format_domain_table,
-                                         format_model_report, headline)
+                                         format_model_report, format_paper_rows, headline)
 from visualise.plots2d.track_plots import save_track_plots
 
 from .detectors import Detector, build_detector
 from .metrics import COCO_AREA_RANGES, COCO_IOUS, evaluate_detections
-from .test_domains import DEFAULT_CLADDING_PATTERN, GROUP_LABEL, GROUPS, group_of, split_inputs
+from .test_domains import (DEFAULT_CLADDING_PATTERN, DOMAIN_ALL_LABEL, GROUP_LABEL, GROUPS, day_labels, day_order,
+                           group_of, split_inputs, status_text)
 from .predictions import (PARAMS_FILE, PRED_DIR, find_cached_predictions, load_predictions, make_cache_key,
                           save_predictions)
 
@@ -68,9 +69,17 @@ def run_inference(detector: Detector, ds: Dataset, leave: bool = True) -> tuple[
 
 
 def get_predictions(detector: Detector, ds: Dataset, output_root: Path, model_dir: Path,
-                    force: bool, leave: bool = True) -> tuple[dict[str, np.ndarray], dict]:
+                    force: bool, leave: bool = True, cached_only: bool = False) -> tuple[dict[str, np.ndarray], dict]:
+    """cached_only: never run inference; look for the cache in every run folder (named runs too, not
+    only run_*) and stop with an error if there is none."""
     cache_key, params = make_cache_key(detector, ds)
-    cached_dir = None if force else find_cached_predictions(output_root, cache_key)
+    if cached_only:
+        cached_dir = find_cached_predictions(output_root, cache_key, pattern="*")
+        if cached_dir is None:
+            raise RuntimeError(f"--cached-only: no cached predictions for {detector.name} on {ds.name} "
+                               f"(cache key {cache_key}) under {output_root}; stopping, no inference was run.")
+    else:
+        cached_dir = None if force else find_cached_predictions(output_root, cache_key)
 
     if cached_dir:
         tqdm.write(f"  [{detector.name}] Reusing cached predictions from {cached_dir.relative_to(output_root)}")
@@ -161,7 +170,7 @@ def evaluate(gts: dict, preds: dict, conf: float, es: dict) -> dict:
 
 def evaluate_dataset(ds: Dataset, detectors: list[Detector], out_dir: Path, output_root: Path, es: dict,
                      vis: dict, force_inference: bool, save_video: bool, save_track_plot: bool,
-                     batch: bool = False) -> dict[str, dict]:
+                     batch: bool = False, cached_only: bool = False) -> dict[str, dict]:
     """Run/load predictions for every detector on one dataset, score them and write
     out_dir/<model>/. Returns {model: {"info", "results", "preds", "report"}}."""
     gts = {f.key: f.gt for f in ds.frames}
@@ -170,7 +179,8 @@ def evaluate_dataset(ds: Dataset, detectors: list[Detector], out_dir: Path, outp
         model_dir = out_dir / detector.name
         model_dir.mkdir(parents=True, exist_ok=True)
 
-        preds, info = get_predictions(detector, ds, output_root, model_dir, force_inference, leave=not batch)
+        preds, info = get_predictions(detector, ds, output_root, model_dir, force_inference, leave=not batch,
+                                      cached_only=cached_only)
         class_names = ds.class_names or {int(k): v for k, v in info["class_names"].items()}
         conf = model_conf(detector, es)
         results = evaluate(gts, preds, conf, es)
@@ -248,8 +258,12 @@ def select_detectors(config: dict, only_models: list[str] | None) -> list[Detect
 
 
 def run_evaluation(config: dict, force_inference: bool = False, only_models: list[str] | None = None,
-                   save_video: bool = False, save_track_plot: bool = False, run_name: str | None = None) -> Path:
-    """run_name: the run folder's name (default run_<datetime>)."""
+                   save_video: bool = False, save_track_plot: bool = False, run_name: str | None = None,
+                   cached_only: bool = False) -> Path:
+    """run_name: the run folder's name (default run_<datetime>). cached_only: score saved predictions
+    only (from any run folder), never run inference (see get_predictions)."""
+    if cached_only and force_inference:
+        raise ValueError("cached_only and force_inference can't both be set.")
     output_root = Path(config.get("output_dir", "output"))
     detectors = select_detectors(config, only_models)  # fail fast before creating a run folder
     run_dir = output_root / (run_name or f"run_{datetime.now():%Y%m%d-%H%M%S}")
@@ -262,9 +276,10 @@ def run_evaluation(config: dict, force_inference: bool = False, only_models: lis
         "started": datetime.now().isoformat(timespec="seconds"),
         "environment": environment_info(),
         "evaluation_settings": es,
+        "cached_only": cached_only,
     }
     args = (detectors, output_root, es, config.get("visualisation", {}), force_inference, save_video,
-            save_track_plot)
+            save_track_plot, cached_only)
     if config["dataset"].get("type") == "batch":
         run_batch(config["dataset"], run_dir, metadata, *args)
     else:
@@ -277,7 +292,8 @@ def run_evaluation(config: dict, force_inference: bool = False, only_models: lis
 
 
 def run_single(ds_cfg: dict, run_dir: Path, metadata: dict, detectors: list[Detector], output_root: Path,
-               es: dict, vis: dict, force_inference: bool, save_video: bool, save_track_plot: bool) -> None:
+               es: dict, vis: dict, force_inference: bool, save_video: bool, save_track_plot: bool,
+               cached_only: bool = False) -> None:
     print(f"Loading dataset '{ds_cfg.get('name')}' ...")
     ds = load_dataset(ds_cfg)
     ds_info = dataset_summary(ds, es["area_ranges"])
@@ -286,7 +302,7 @@ def run_single(ds_cfg: dict, run_dir: Path, metadata: dict, detectors: list[Dete
     metadata["dataset"] = ds_info
 
     out = evaluate_dataset(ds, detectors, run_dir, output_root, es, vis, force_inference, save_video,
-                           save_track_plot)
+                           save_track_plot, cached_only=cached_only)
     metadata["models"] = {name: _model_meta(m["info"]) for name, m in out.items()}
     comparison = format_comparison({n: m["results"] for n, m in out.items()})
     if comparison:
@@ -315,30 +331,86 @@ def domain_split(item_out: dict, item_keys: dict[str, list[str]], gts: dict, det
     pooled (detection.test_domains). None, with a note, if it fails, so the rest of the report stands."""
     try:
         split = split_inputs(list(item_out), {d.name: d.cfg for d in detectors}, es["cladding_pattern"])
-        groups, sizes = {}, {}
+        days = day_labels(list(item_out))
+        day_groups = sorted({d for d in days.values() if d}, key=day_order)
+        groups, sizes, status = {}, {}, {}
         for det in detectors:
-            members: dict[tuple, list[str]] = {}
-            for name in item_out:
-                if det.name in item_out[name]:
-                    members.setdefault(group_of(split, name, det.name), []).append(name)
-            groups[det.name], sizes[det.name] = {}, {}
-            for g in GROUPS:
-                if g not in members:
-                    continue
-                keys = [k for n in members[g] for k in item_keys[n]]
-                preds = {k: v for n in members[g] for k, v in item_out[n][det.name]["preds"].items()}
-                label = GROUP_LABEL[g]
+            def pool(label: str, names: list[str]) -> None:
+                keys = [k for n in names for k in item_keys[n]]
+                preds = {k: v for n in names for k, v in item_out[n][det.name]["preds"].items()}
                 groups[det.name][label] = evaluate({k: gts[k] for k in keys}, preds, model_conf(det, es), es)
-                sizes[det.name][label] = (len(members[g]), len(keys), int(sum(len(gts[k]) for k in keys)))
-        table = format_domain_table(split, groups, sizes, es["cladding_pattern"])
-        return {"split": split, "groups": groups, "table": table}
+                sizes[det.name][label] = (len(names), len(keys), int(sum(len(gts[k]) for k in keys)))
+
+            names = [n for n in item_out if det.name in item_out[n]]
+            members: dict[tuple, list[str]] = {}
+            for name in names:
+                members.setdefault(group_of(split, name, det.name), []).append(name)
+            groups[det.name], sizes[det.name], status[det.name] = {}, {}, {}
+            for g in GROUPS:
+                if g in members:
+                    pool(GROUP_LABEL[g], members[g])
+            # Added groups: each domain whatever the status, then each experiment day (SEEN left out).
+            extra = [(DOMAIN_ALL_LABEL[dom], [n for n in names if split["inputs"][n]["domain"] == dom])
+                     for dom in ("control", "cladding")]
+            extra += [(day, [n for n in names if days[n] == day]) for day in day_groups]
+            for label, group in extra:
+                if not group:
+                    continue
+                st = [split["inputs"][n]["status"][det.name][0] for n in group]
+                status[det.name][label] = status_text(st, st.count("seen"))
+                kept = [n for n in group if group_of(split, n, det.name)[1] != "seen"]
+                if kept:
+                    pool(label, kept)
+        table = format_domain_table(split, groups, sizes, es["cladding_pattern"], status, days)
+        return {"split": split, "groups": groups, "group_status": status, "days": days, "table": table}
     except Exception as e:  # never lose the main report over this section
         print(f"\nControl vs cladding split failed, left out of the report: {type(e).__name__}: {e}")
         return None
 
 
+def _ap_by_area(results: dict, iou: str) -> dict:
+    """{area: AP} of the AP metric at this IoU ("0.5", "0.5:0.95"), named "AP@..." or "mAP@..."."""
+    return next((v for k, v in results["average_precision"].items() if k.split("@", 1)[-1] == iou), {})
+
+
+def _r3(v) -> str:
+    """3 d.p. with trailing zeros kept ("0.110"), as the paper shows it; "" = no value (e.g. no large GT)."""
+    return "" if v is None or v < 0 else f"{float(v):.3f}"
+
+
+PAPER_AREAS = (("APS", "small"), ("APM", "medium"), ("APL", "large"))
+
+
+def paper_rows(pooled: dict[str, dict], domain: dict | None) -> tuple[list[dict], list[str]]:
+    """One row per model for the paper tables (3 d.p.), from results already computed: the pooled ALL
+    results, the pooled domain (all) and day groups of the control vs cladding section, and the best-F1
+    point at IoU 0.5. Returns (rows, columns)."""
+    labels = list(dict.fromkeys(lb for g in (domain or {}).get("group_status", {}).values() for lb in g))
+    rows = []
+    for model, p in pooled.items():
+        res = p["results"]
+        ap50, ap = _ap_by_area(res, "0.5"), _ap_by_area(res, "0.5:0.95")
+        row = {"model": model, "AP50": _r3(ap50.get("all")), "AP50:95": _r3(ap.get("all"))}
+        row.update({name: _r3(ap.get(area)) for name, area in PAPER_AREAS})
+        row["FPS"] = _r3(p["info"]["timing"].get("fps"))
+        groups = domain["groups"].get(model, {}) if domain else {}
+        status = domain["group_status"].get(model, {}) if domain else {}
+        for lb in labels:
+            g = groups.get(lb)
+            row[f"{lb} AP50"] = _r3(_ap_by_area(g, "0.5").get("all")) if g else ""
+            row[f"{lb} AP50:95"] = _r3(_ap_by_area(g, "0.5:0.95").get("all")) if g else ""
+            row[f"{lb} status"] = status.get(lb, "")
+        best = res["precision_recall"].get("IoU@0.5", {}).get("best_f1", {})
+        for name, k in (("conf", "conf"), ("P", "precision"), ("R", "recall"), ("F1", "f1")):
+            row[f"BestF1@0.5 {name}"] = _r3(best.get(k))
+        rows.append(row)
+    columns = list(dict.fromkeys(k for r in rows for k in r))
+    return rows, columns
+
+
 def run_batch(batch_cfg: dict, run_dir: Path, metadata: dict, detectors: list[Detector], output_root: Path,
-              es: dict, vis: dict, force_inference: bool, save_video: bool, save_track_plot: bool) -> None:
+              es: dict, vis: dict, force_inference: bool, save_video: bool, save_track_plot: bool,
+              cached_only: bool = False) -> None:
     pairs, warnings = discover_batch(batch_cfg)
     print(f"Batch '{batch_cfg.get('name', 'batch')}': {len(pairs)} input/label pairs, "
           f"{len(detectors)} model(s)")
@@ -367,7 +439,7 @@ def run_batch(batch_cfg: dict, run_dir: Path, metadata: dict, detectors: list[De
         item_dir = run_dir / name
         item_dir.mkdir(exist_ok=True)
         out = evaluate_dataset(ds, detectors, item_dir, output_root, es, vis, force_inference, save_video,
-                               save_track_plot, batch=True)
+                               save_track_plot, batch=True, cached_only=cached_only)
         write_results(item_dir, summary_header(f"{run_dir.name} / {name}", ds_info, es), out)
         for m in out.values():
             m.pop("report")  # pooled reports are rebuilt below; keep memory to preds only
@@ -408,18 +480,27 @@ def run_batch(batch_cfg: dict, run_dir: Path, metadata: dict, detectors: list[De
         print("\n" + domain["table"])
     if skipped:
         print("\nSkipped:\n" + "\n".join(f"  {s}" for s in skipped))
+    try:  # never lose the main report over this section
+        p_rows, p_cols = paper_rows(pooled, domain)
+        paper = format_paper_rows(p_rows, p_cols)
+        write_csv(run_dir / "paper_rows.csv", p_rows)
+        print("\n" + paper)
+    except Exception as e:
+        print(f"\nPaper rows failed, left out of the report: {type(e).__name__}: {e}")
+        paper = None
 
     header = summary_header(run_dir.name, pooled_ds_info, es)
     header[1:1] = [f"Batch inputs   : {len(item_out)} evaluated, {len(skipped)} skipped"]
     write_results(run_dir, header, pooled,
                   extra=["", table] + (["", domain["table"]] if domain else [])
-                  + (["", "Skipped:"] + [f"  {s}" for s in skipped] if skipped else []),
+                  + (["", "Skipped:"] + [f"  {s}" for s in skipped] if skipped else [])
+                  + (["", paper] if paper else []),
                   per_input={n: {m: o["results"] for m, o in out.items()} for n, out in item_out.items()})
     # Run-level metrics.json / metrics.csv also carry every input's results.
     (run_dir / "metrics.json").write_text(json.dumps({
         "pooled": {n: p["results"] for n, p in pooled.items()},
         "inputs": {n: {m: o["results"] for m, o in out.items()} for n, out in item_out.items()},
-        **({"domain_split": {k: domain[k] for k in ("split", "groups")}} if domain else {}),
+        **({"domain_split": {k: domain[k] for k in ("split", "groups", "group_status", "days")}} if domain else {}),
     }, indent=2))
     rows = [{"input": "ALL (pooled)", **flatten_row(n, p["info"], p["results"])} for n, p in pooled.items()]
     rows += [{"input": n, **flatten_row(m, o["info"], o["results"])}

@@ -7,6 +7,8 @@ From the command line, flags override the settings:
     python pipeline/step5_evaluation/main_evaluate2d.py --force-inference --video --no-track-plot
     python pipeline/step5_evaluation/main_evaluate2d.py --config configs/detection.batch.json
     python pipeline/step5_evaluation/main_evaluate2d.py --run-name rtdetr_fixed_lr_test_set   # output/<name>/
+    python pipeline/step5_evaluation/main_evaluate2d.py --config output/<run>/config.json --cached-only \
+        --models <model> --run-name <new name>   # re-score a saved run, no inference
 
 Dataset types: a folder of images ("yolo_images"), one video ("video"), or a
 folder of videos / frame folders paired with a folder of label folders
@@ -30,6 +32,7 @@ FORCE_INFERENCE = False    # True = ignore cached predictions and re-run the det
 SAVE_VIDEO = False         # annotated MP4 per sequence (GT green, predictions magenta)
 SAVE_TRACK_PLOT = True     # frame-sized PNG per sequence with GT vs predicted tracks
 RUN_NAME = None            # results folder name under output_dir; None = run_<datetime>
+CACHED_ONLY = False        # True = score saved predictions only (any run folder); stop rather than run inference
 # =====================================================================================
 
 
@@ -47,6 +50,9 @@ def main():
     parser.add_argument("--run-name", default=RUN_NAME,
                         help="Results folder name under output_dir (default run_<datetime>). "
                              "Refuses to run if the folder already exists.")
+    parser.add_argument("--cached-only", action=argparse.BooleanOptionalAction, default=CACHED_ONLY,
+                        help="Never run inference: reuse saved predictions from any run folder in output_dir "
+                             "(named runs too) and stop with an error if one is missing.")
     args = parser.parse_args()
 
     config = load_config(args.config)
@@ -57,7 +63,8 @@ def main():
         if run_dir.exists():
             parser.error(f"{run_dir} already exists; pick another --run-name so its results aren't overwritten.")
     run_evaluation(config, force_inference=args.force_inference, only_models=args.models,
-                   save_video=args.video, save_track_plot=args.track_plot, run_name=args.run_name)
+                   save_video=args.video, save_track_plot=args.track_plot, run_name=args.run_name,
+                   cached_only=args.cached_only)
 
 
 if __name__ == "__main__":

@@ -20,7 +20,10 @@ day 11), NOT the date: the cameras' dates and times are wrong. The timestamp is 
 identifier of the recording. Clips with no day label (ft3_training1, ft2 datasets) share no day.
 
 The groups are pooled the way the batch's ALL row is: one precision-recall curve over the frames of
-every input in the group, not an average of per-input AP.
+every input in the group, not an average of per-input AP. Besides the domain x status groups there
+are pooled groups of every input of a domain ("Control (all)", "Cladding (all)") and of every input
+of an experiment day ("C02", "Day 8", ...; day_labels), each with its status per model; SEEN inputs
+are left out of these too.
 """
 
 from __future__ import annotations
@@ -74,6 +77,28 @@ def parse_source(name: str) -> Source | None:
 
 def domain_of(name: str, pattern: str = DEFAULT_CLADDING_PATTERN) -> str:
     return "cladding" if re.search(pattern, name) else "control"
+
+
+def day_labels(names: list[str]) -> dict[str, str | None]:
+    """{input: day group label}: the trial label after the ftN_ prefix (ft3_c02_ -> "C02",
+    ft3_8_ -> "Day 8"), never the filename date. The series is prefixed ("ft2 C02") only when the
+    inputs come from more than one ftN series. None = no day label (left out of the day groups)."""
+    found = {n: _DAY.search(n) for n in names}
+    series = {m.group(1) for m in found.values() if m}
+    out = {}
+    for n, m in found.items():
+        if not m:
+            out[n] = None
+            continue
+        label = f"C{int(m.group(3)):02d}" if m.group(2) else f"Day {int(m.group(3))}"
+        out[n] = f"{m.group(1)} {label}" if len(series) > 1 else label
+    return out
+
+
+def day_order(label: str) -> tuple:
+    """Sort key for day labels: control days (Day N) first, then cladding days (CNN), by number."""
+    m = re.fullmatch(r"(?:(ft\d+) )?(?:Day (\d+)|C(\d+))", label)
+    return (m.group(1) or "", 0, int(m.group(2))) if m.group(2) else (m.group(1) or "", 1, int(m.group(3)))
 
 
 # ----------------------------------------------------------------------------- training data
@@ -203,6 +228,17 @@ GROUPS = [("control", "unseen"), ("control", "same_day"), ("cladding", "unseen")
 GROUP_LABEL = {("control", "unseen"): "Control", ("control", "same_day"): "Control (same day)",
                ("cladding", "unseen"): "Cladding", ("cladding", "same_day"): "Cladding (same day)",
                ("control", "seen"): "Control SEEN", ("cladding", "seen"): "Cladding SEEN"}
+# Pooled groups added after the ones above: every input of a domain, whatever its status (SEEN
+# inputs still left out), then one group per experiment day (day_labels).
+DOMAIN_ALL_LABEL = {"control": "Control (all)", "cladding": "Cladding (all)"}
+
+
+def status_text(statuses: list[str], n_seen: int) -> str:
+    """Status of a pooled group for one model, from its members' statuses ("unknown" counts as unseen,
+    as in group_of): "unseen", "same_day", "unseen+same_day", plus how many SEEN inputs were left out."""
+    kept = sorted({"unseen" if s == "unknown" else s for s in statuses if s != "seen"}, reverse=True)
+    text = "+".join(kept) if kept else "all SEEN"
+    return f"{text}, {n_seen} SEEN out" if n_seen and kept else text
 
 
 def split_inputs(input_names: list[str], models: dict[str, dict], pattern: str) -> dict:

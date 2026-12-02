@@ -29,10 +29,11 @@ def make_cache_key(detector: Detector, ds: Dataset) -> tuple[str, dict]:
     return hashlib.sha256(blob.encode()).hexdigest()[:16], params
 
 
-def find_cached_predictions(output_root: Path, cache_key: str) -> Path | None:
-    """Most recent run folder containing predictions with this cache key."""
+def find_cached_predictions(output_root: Path, cache_key: str, pattern: str = "run_*") -> Path | None:
+    """Most recent run folder containing predictions with this cache key. pattern: which top-level run
+    folders to search (default run_*; "*" also searches named runs, as --cached-only does)."""
     hits = []
-    for params_path in output_root.glob(f"run_*/**/{PARAMS_FILE}"):  # single and batch layouts
+    for params_path in output_root.glob(f"{pattern}/**/{PARAMS_FILE}"):  # single and batch layouts
         try:
             if json.loads(params_path.read_text()).get("cache_key") == cache_key \
                     and (params_path.parent / PRED_DIR).is_dir():
