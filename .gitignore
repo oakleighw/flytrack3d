@@ -15,3 +15,4 @@ weights/*.pt
 
 # One-off training queue for the paper (local only)
 /pipeline/step4_training/run_paper_queue.sh
+pipeline/step4_training/run_yolo11s_ds2_unpruned.sh
