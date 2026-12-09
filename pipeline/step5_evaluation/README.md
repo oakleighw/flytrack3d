@@ -15,3 +15,14 @@ Runs the enabled detectors on the detection source (`configs/shared/detection_so
 - **Output folder:** results go to `output/run_<datetime>/`, or to `output/<name>/` with `--run-name <name>` (refused if that folder exists).
 - **Cache:** predictions are cached and reused while the model and frames are unchanged. Only `run_*` folders are searched, so a `--run-name` folder's predictions are not reused by later runs.
 - **Batch source:** with a batch source (`shared/detection_source.batch.example.json`), each camera video becomes one input of the run, and that run is what the 3D scripts (steps 7 to 9) work on.
+
+## `main_benchmark_speed.py`
+
+Re-times the inference speed of detectors that have already been evaluated. The FPS in an evaluation's `summary.txt` is measured over the whole test set, whatever else the machine was doing at the time; this measures it under controlled conditions, for a paper table.
+
+- **Models:** each is `<evaluation run folder>:<model name>` (the `MODELS` setting defaults to the four DS1 models of Table 2). Its settings (weights, slicing, batch size, thresholds) come from the `prediction_params.json` that run saved, so they are exactly what produced its AP. `--device cuda:1` runs every model on another GPU instead; this changes speed only.
+- **Frames:** the same `--frames` (200) test frames for every model, evenly spaced over all inputs of the first model's run, decoded into RAM first so disk reads and decoding are never timed.
+- **Timing:** only `detector.predict()` (SAHI slicing, forward passes, merging), as in the evaluation runs, after `--warmup` (20) untimed frames. Models run one at a time and are unloaded in between (an mmdet worker is stopped). `--rounds` (2) repeats the set in reversed order, so drift in machine load shows as a spread between rounds rather than favouring one model.
+- **Idle check:** before each model, other compute processes on that GPU are listed, its utilisation is sampled, and the CPU load average is recorded (SAHI's slicing and merging run on the CPU). Anything found is a WARNING in the output; `--strict` stops instead. A GPU driving a monitor reads 5-30% utilisation with nothing running, so the process list is the main check (`--util-limit`, default 50%).
+- **Output:** `output/speed_benchmark_<datetime>/` (or `--run-name`; `--save-root` writes elsewhere): `summary.txt` (ms/frame mean, median, p5/p95, FPS, FPS per round, and the FPS of the original evaluation run for comparison), `benchmark.csv`, and `benchmark.json` with the per-frame times and the machine state before each model.
+- **Time:** about 10 minutes for the default four models, 200 frames and 2 rounds; most of it is DINO (~1 s/frame).

@@ -64,8 +64,9 @@ Configs: `configs/training.json` (YOLO), `configs/mmdet_training.json` (MMDetect
 | Script | What it does |
 | --- | --- |
 | `main_evaluate2d.py` | runs the enabled detectors on the detection source and scores them against the ground truth |
+| `main_benchmark_speed.py` | re-times the inference speed of already-evaluated detectors under controlled conditions |
 
-Config: `configs/detection.json`. Details: [step5_evaluation](step5_evaluation/README.md).
+Config: `configs/detection.json` (the speed benchmark reads saved evaluation runs instead). Details: [step5_evaluation](step5_evaluation/README.md).
 
 ### Step 6: inference
 
