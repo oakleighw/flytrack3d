@@ -16,7 +16,7 @@
       {"run": "paper8_rtdetrv2_ds2_pruned", "model": "RT-DETRv2", "stage": "DS2 pruned"},
       {"run": "paper8_dino_ds1", "model": "DINO", "stage": "DS1"}
     ],
-    "names": {"overall": "overall_paper8", "generalisation": "generalisation_paper8"},
+    "names": {"overall": "overall_paper8", "generalisation": "generalisation_paper8", "published_rules": "published_rules_paper8"},
     "save_dir": null,
     "width_in": 5.08,
     "height_in": 2.0,

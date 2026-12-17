@@ -6,6 +6,7 @@
   "paths": {
     "full_dataset": "path/to/full_dataset",
     "pruned_dataset": "path/to/pruned_dataset",
-    "session_videos": "path/to/videos"
+    "session_videos": "path/to/videos",
+    "raw_recordings": "path/to/field_trials_3"
   }
 }

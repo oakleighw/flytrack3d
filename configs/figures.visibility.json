@@ -1,0 +1,39 @@
+{
+  "_readme": "The paper's fly-visibility figure (main_plot_visibility.py): how hard the flies are to see under different conditions, from ground-truth boxes of DS2 pruned (train / val) and the 8 paper test videos. Tracked in git like figures.paper8.json: its image paths use the ${...} names of shared/paths.json, so it holds no local paths. Chosen from the contact sheets in output/evaluation_figures/visibility_candidates/ (candidate ids kept as 'id').",
+  "_include": ["shared/paths.json"],
+
+  "visibility_figure": {
+    "_readme": "outputs = the versions of the figure, each {name, style} (\"style\", not \"labels\": the config loader would read that as a path): name = output file names (no extension): <name>.pdf, <name>.png and <name>.csv in save_dir, and style = \"titles\" (condition and box size above each panel, the zoom titled) or \"letters\" ((a) to (i) only, for the caption to name; the panels get bigger by the line saved). save_dir = null for <output_dir>/evaluation_figures. width_in = the figure width (the paper's text width), font_pt = the size of every text, dpi = of the png; the height follows from the layout. crop_px = the side of every small panel in original pixels (all at the same scale, centred on the box centre). gap_in = the gap between panels. scale_bar_px = the scale bar, drawn on the first panel only. panels = the 2 x 4 small panels in order (row by row): id (contact-sheet candidate), title (condition), image (a dataset image; its label is the same path under labels/ with .txt), box_index (the line of the label file), full_frame (optional: {video, frame}, the raw recording frame the tile was cut from; the tile must be an exact crop of it, and the crop is then taken from that full frame). zoom = the large panel on the right: panel (an id from panels), title, crop_px (its side in original pixels).",
+    "outputs": [
+      {"name": "fly_visibility", "style": "titles"},
+      {"name": "fly_visibility_letters", "style": "letters"}
+    ],
+    "save_dir": null,
+    "width_in": 5.08,
+    "font_pt": 7,
+    "dpi": 300,
+    "crop_px": 96,
+    "gap_in": 0.05,
+    "scale_bar_px": 20,
+    "panels": [
+      {"id": "1h", "title": "Close", "box_index": 0,
+       "image": "${full_dataset}/images/test/ft3_10_260627-013949_344-above_session0_sliced_00_22_04_00_22_19/frame_000064.png"},
+      {"id": "2f", "title": "Far", "box_index": 1,
+       "image": "${pruned_dataset}/images/train/ft2_3_fulldataset_18082026_640_640_dataset_ft2_ft2_1_imlabels_complete_ft2_imlabels_complete_ft2_imlabels_2_floortraining_ft2_2_frame_003627_crop_0.png"},
+      {"id": "3b", "title": "Motion blur", "box_index": 0,
+       "image": "${pruned_dataset}/images/train/ft3_c01_260628-154615_wide-middle_session0_sliced_00_00_26_00_00_31_frameslabelled_640_640_frame_000390_crop_1.png",
+       "full_frame": {"video": "${raw_recordings}/ft3c_01_14_07/recordings/260628-154615/260628-154615_wide-middle_session0.mp4", "frame": 2990}},
+      {"id": "4h", "title": "Dark", "box_index": 0,
+       "image": "${pruned_dataset}/images/val/640_640_dataset_ft2_ft2_6_cam346bottom_flyonly_withims_frame_000898_crop_0.png"},
+      {"id": "5a", "title": "Cladding", "box_index": 0,
+       "image": "${pruned_dataset}/images/train/ft3_c06_260722-141652_346-bottom_session0_sliced_01_30_36_01_30_49_frameslabelled_640_640_frame_000009_crop_0.png"},
+      {"id": "6d", "title": "Soil", "box_index": 0,
+       "image": "${full_dataset}/images/test/ft3_10_260627-013949_344-above_session0_sliced_00_22_04_00_22_19/frame_000161.png"},
+      {"id": "7e", "title": "Near lure", "box_index": 0,
+       "image": "${pruned_dataset}/images/train/ft3_c06_260722-141652_344-above_session0_sliced_00_00_06_00_00_13_frameslabelled_640_640_frame_000252_crop_0.png"},
+      {"id": "8d", "title": "Low contrast", "box_index": 0,
+       "image": "${pruned_dataset}/images/train/ft2_3_fulldataset_18082026_640_640_dataset_ft2_new_varied_bbag_strawb_merged_dataset_29012026_250715-1956_cam2_camwide_session2_dud_frame_003116_crop_0.png"}
+    ],
+    "zoom": {"panel": "2f", "title": "Far (zoomed)", "crop_px": 24}
+  }
+}

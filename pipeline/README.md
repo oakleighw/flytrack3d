@@ -68,7 +68,7 @@ Configs: `configs/training.json` (YOLO), `configs/mmdet_training.json` (MMDetect
 | `main_plot_overall.py` | figure: AP50, AP50:95 and best F1 on the pooled test set by training stage, one line per model |
 | `main_plot_generalisation.py` | figure: AP50 per recording condition (control, cladding days) by training stage |
 
-Config: `configs/detection.json` (the speed benchmark reads saved evaluation runs instead); the figures: `configs/figures.json`, or `configs/figures.paper8.json` for the paper. Details: [step5_evaluation](step5_evaluation/README.md).
+Config: `configs/detection.json` (the speed benchmark reads saved evaluation runs instead); the figures: `configs/figures.json`, or `configs/figures.paper8.json` for the paper; the fly-visibility figure: `configs/figures.visibility.json`. Details: [step5_evaluation](step5_evaluation/README.md).
 
 ### Step 6: inference
 

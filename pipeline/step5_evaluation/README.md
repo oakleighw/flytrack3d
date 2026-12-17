@@ -27,6 +27,25 @@ Draw the result figures from the metrics that `main_evaluate2d.py` saved in its 
 - **Style:** one colour and marker per model in both figures (colourblind-safe, separate in greyscale), shifted sideways by the same amount in every panel; one shared legend; panels labelled (a), (b), ... and no overall title. Width, height, font size (7 pt minimum) and dpi are config settings; the scripts print a LAYOUT PROBLEM for any smaller text, text off the figure or overlapping text.
 - **Output:** `output/evaluation_figures/<name>.pdf`, `<name>.png` (300 dpi) and `<name>.csv` (every plotted value with its run folder, model key, the stage it is plotted at and the run's own stage), names from the config. Rerunning overwrites them.
 
+## `main_score_published_rules.py`
+
+Re-scores the saved predictions of the config's `runs` with the match rules of three published small-insect studies, for the paper's comparison with related work (config: `configs/figures.paper8.json`). Nothing is re-run. The logic is in `detection/published_rules.py`.
+
+- **Rules:** Roosjen et al.: PR-AUC, where a detection is correct if its centre is within 50 px of a true centre. There is also a size-scaled version, with the limit at 0.66 x sqrt(w x h) of the true box, because their 50 px was about 0.66 of their ~75 px flies. Bjerge et al.: best F1, with its precision, recall and confidence, at IoU > 0.25. Onal and Chen: AP50 on COCO-small flies, from the existing evaluator (`evaluate_detections`, area range `small`).
+- **Matching:** the same as the evaluator. Per frame, the top 100 detections go in confidence order, and each takes the best still-unmatched true box that passes the rule (highest IoU, or nearest centre). Extra detections are false positives. AP and best F1 use the evaluator's own functions; PR-AUC is the same 101-point interpolated area as AP.
+- **Groups:** the full test set, Control, C04, C02 and C03, each pooled over all its frames as in `main_plot_generalisation.py`.
+- **Check:** before scoring, the same matcher at IoU >= 0.5 must reproduce each run's saved best F1, P, R, confidence and AP50 (`paper_rows.csv`, 3 d.p.). If any differs, the script stops and writes nothing.
+- **Output:** `output/evaluation_figures/<names.published_rules>.csv` (`published_rules_paper8.csv`), with one row per run and group, and the full-test table printed. Rerunning overwrites it.
+
+## `main_plot_visibility.py`
+
+The paper's figure of how hard the flies are to see (config: `configs/figures.visibility.json`). It shows ground-truth boxes, not predictions.
+
+- **Layout:** 2 x 4 small panels, one per condition (Close, Far, Motion blur, Dark, Cladding, Soil, Near lure, Low contrast). Each is a `crop_px` (96) px crop centred on the box centre, all at one scale so the fly sizes compare directly. On the right is one square panel as tall as both rows, zoomed on one fly (`zoom`, 24 px), with the box's width and height drawn as dimension lines. Each small panel is titled with its condition and the box's `w x h px`. One `scale_bar_px` (20 px) scale bar sits on the first panel. There are no boxes or borders.
+- **Pixels:** shown unchanged, with no change of brightness, contrast or sharpness. They are enlarged only by repeating pixels (nearest neighbour). Test frames are full frames. A train or val tile with a `full_frame` (`{video, frame}` under `${raw_recordings}`) is cropped from that raw frame, after a check that the tile is an exact crop of it. Other tiles are 640 x 640 crops of the original frames (not resized), used as they are.
+- **Versions:** `outputs` in the config. `fly_visibility` has the condition and box size above each panel. `fly_visibility_letters` has only (a) to (i), for the caption to name; its CSV gives each letter's condition and box size.
+- **Output:** `output/evaluation_figures/<name>.pdf`, `.png` (300 dpi) and `.csv` for each version (each panel's letter, split, video, frame, label line, image, box in pixels, crop corner and where its pixels come from). Width, font size and dpi are config settings, and the script prints a LAYOUT PROBLEM for text under 7 pt or overlapping text.
+
 ## `main_benchmark_speed.py`
 
 Re-times the inference speed of detectors that have already been evaluated. The FPS in an evaluation's `summary.txt` is measured over the whole test set, whatever else the machine was doing at the time; this measures it under controlled conditions, for a paper table.

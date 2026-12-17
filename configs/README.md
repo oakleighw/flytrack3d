@@ -24,6 +24,7 @@ Stage configs:
 | `detection.json` | steps 5 and 6 | the `models`; includes the detection source, the evaluation settings and `training.json` |
 | `figures.json` | step 5 (figures) | which evaluation runs the result figures plot (none listed = every run in `output/`), their size, fonts and labels |
 | `figures.paper8.json` | step 5 (figures) | the paper's figures: its 12 runs on the 8 test videos and its table values as a check. Tracked in git, unlike the other real configs: it holds no local paths |
+| `figures.visibility.json` | step 5 (figures) | the paper's fly-visibility figure: one ground-truth crop per condition and a zoomed panel. Tracked in git: its image paths use the `${...}` names of `shared/paths.json` |
 | `tracking.json` | steps 7 to 10 | only includes: cameras, tracking3d, arena plotting, evaluation |
 | `external_points.json` | step 9 (external points) | the `inputs`; includes cameras, tracking3d, arena plotting |
 | `visualise_all.json` | step 9 (all runs) | the groups of runs to compare; includes arena plotting |

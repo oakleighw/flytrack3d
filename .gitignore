@@ -9,6 +9,7 @@ __pycache__/
 /configs/**/*.json
 !/configs/**/*.example.json
 !/configs/figures.paper8.json
+!/configs/figures.visibility.json
 
 # Evaluation outputs (predictions, metrics, videos; metadata contains local paths)
 output/
