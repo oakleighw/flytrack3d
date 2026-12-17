@@ -1,0 +1,51 @@
+{
+  "_example": true,
+
+  "_readme": "Template only. Copy to figures.json in this folder and delete the '_example' line (setup_configs.py does both); the main_*.py scripts refuse to run a config that still has it. Step 5 (main_plot_overall.py, main_plot_generalisation.py): the result figures, drawn from the metrics that main_evaluate2d.py saved in its run folders; nothing is re-run. This one plots every evaluation run in output_dir; figures.paper8.json plots the paper's runs. Relative paths are resolved against the folder this file is in.",
+
+  "evaluation_figures": {
+    "_readme": "runs = the runs to plot, each {\"run\": run folder name under output_dir (\"run\", not \"folder\": the config loader would read that as a path), \"model\": one of YOLO11s / YOLO12s / RT-DETRv2 / DINO, \"stage\": one of DS1 / DS1 (DS2 settings) / DS2 unpruned / DS2 pruned, \"model_key\": only if the folder holds several models}. Each is checked against the run's own files (weights, training data, augmentation, input size) and the scripts stop on any disagreement or on two runs of the same model and stage. null = every folder under output_dir with a metrics.json (up to two levels down, not save_dir or training/): a run that cannot be mapped to a model and stage is skipped with a WARNING, and several runs of one model and stage are plotted separately, labelled by folder, with a WARNING. names = the output file names (no extension) of each figure: <name>.pdf, <name>.png and <name>.csv in save_dir (null = <output_dir>/evaluation_figures). width_in = the figure width (the text width of the paper), height_in = its height, font_pt = the size of every text in the figure at that width (the scripts report any smaller text, or text that overlaps), dpi = of the png. input_size = the training and slice size a run must have (other sizes are variants, not plotted). datasets = the training dataset folder names (the folder of the data.yaml, or of a COCO export without its '_coco' suffix) behind each training set. yolo_augmentation = the mosaic settings that tell the YOLO stages apart: DS1 with 'default' is DS1, DS1 with 'ds2' is DS1 (DS2 settings), DS2 runs must have 'ds2'. tick_labels = the x label of each stage in both figures (\\n stacks it); DS2 and DS2-P = DS2 unpruned and pruned, as in Table 4 of the paper. overall.metrics = the panels of main_plot_overall.py: key (AP50, AP50:95 or F1, the best F1 at IoU 0.5) and title. generalisation = main_plot_generalisation.py: models (in legend order), stages (x axis), ds1_source (the run stage plotted at DS1 for each model), conditions (one panel each: group = the metrics.json domain_split group, title). paper_check = reference values to compare with, never plotted: {\"overall\": [{model, stage, AP50, AP50:95, F1}], \"generalisation\": [{model, stage, <group>: AP50}]}; null = no check.",
+    "runs": null,
+    "names": {"overall": "overall_all_runs", "generalisation": "generalisation_all_runs"},
+    "save_dir": null,
+    "width_in": 5.08,
+    "height_in": 2.0,
+    "font_pt": 7,
+    "dpi": 300,
+    "input_size": 640,
+    "datasets": {
+      "DS1": ["ft2_3_fulldataset_18082026"],
+      "DS2 unpruned": ["ft2_3_fulldataset_2_25092026"],
+      "DS2 pruned": ["ft2_3_fulldataset_2_25092026_pruned_29092026_2"]
+    },
+    "yolo_augmentation": {
+      "default": {"mosaic": 1.0, "close_mosaic": 10},
+      "ds2": {"mosaic": 0.25, "close_mosaic": 15}
+    },
+    "tick_labels": {
+      "DS1": "DS1",
+      "DS1 (DS2 settings)": "DS1\nmosaic\n0.25",
+      "DS2 unpruned": "DS2",
+      "DS2 pruned": "DS2-P"
+    },
+    "overall": {
+      "metrics": [
+        {"key": "AP50", "title": "AP50"},
+        {"key": "AP50:95", "title": "AP50:95"},
+        {"key": "F1", "title": "Best F1"}
+      ]
+    },
+    "generalisation": {
+      "models": ["YOLO11s", "YOLO12s", "RT-DETRv2"],
+      "stages": ["DS1", "DS2 unpruned", "DS2 pruned"],
+      "ds1_source": {"YOLO11s": "DS1 (DS2 settings)", "YOLO12s": "DS1 (DS2 settings)", "RT-DETRv2": "DS1"},
+      "conditions": [
+        {"group": "Control (all)", "title": "Control"},
+        {"group": "C04", "title": "C04 (cladding,\nsame session)"},
+        {"group": "C02", "title": "C02 (cladding,\nnew day)"},
+        {"group": "C03", "title": "C03 (cladding,\nnew day)"}
+      ]
+    },
+    "paper_check": null
+  }
+}

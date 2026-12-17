@@ -69,9 +69,11 @@ def run_inference(detector: Detector, ds: Dataset, leave: bool = True) -> tuple[
 
 
 def get_predictions(detector: Detector, ds: Dataset, output_root: Path, model_dir: Path,
-                    force: bool, leave: bool = True, cached_only: bool = False) -> tuple[dict[str, np.ndarray], dict]:
+                    force: bool, leave: bool = True, cached_only: bool = False,
+                    cache_pattern: str = "run_*") -> tuple[dict[str, np.ndarray], dict]:
     """cached_only: never run inference; look for the cache in every run folder (named runs too, not
-    only run_*) and stop with an error if there is none."""
+    only run_*) and stop with an error if there is none. cache_pattern: which run folders a normal run
+    searches for a cache (evaluation.cache_search; "*" adds named runs)."""
     cache_key, params = make_cache_key(detector, ds)
     if cached_only:
         cached_dir = find_cached_predictions(output_root, cache_key, pattern="*")
@@ -79,7 +81,7 @@ def get_predictions(detector: Detector, ds: Dataset, output_root: Path, model_di
             raise RuntimeError(f"--cached-only: no cached predictions for {detector.name} on {ds.name} "
                                f"(cache key {cache_key}) under {output_root}; stopping, no inference was run.")
     else:
-        cached_dir = None if force else find_cached_predictions(output_root, cache_key)
+        cached_dir = None if force else find_cached_predictions(output_root, cache_key, pattern=cache_pattern)
 
     if cached_dir:
         tqdm.write(f"  [{detector.name}] Reusing cached predictions from {cached_dir.relative_to(output_root)}")
@@ -154,6 +156,10 @@ def eval_settings(config: dict) -> dict:
         "pr_conf_threshold": ev.get("pr_conf_threshold", 0.25),
         "domain_split": bool(ev.get("domain_split", True)),
         "cladding_pattern": ev.get("cladding_pattern", DEFAULT_CLADDING_PATTERN),
+        # Run folders searched for cached predictions: "run_*" (default) or "*" to add named runs.
+        "cache_search": ev.get("cache_search", "run_*"),
+        # Batch only: the robustness section (detection.robustness); null / false = off.
+        "robustness": ev.get("robustness") or None,
     }
 
 
@@ -180,7 +186,7 @@ def evaluate_dataset(ds: Dataset, detectors: list[Detector], out_dir: Path, outp
         model_dir.mkdir(parents=True, exist_ok=True)
 
         preds, info = get_predictions(detector, ds, output_root, model_dir, force_inference, leave=not batch,
-                                      cached_only=cached_only)
+                                      cached_only=cached_only, cache_pattern=es["cache_search"])
         class_names = ds.class_names or {int(k): v for k, v in info["class_names"].items()}
         conf = model_conf(detector, es)
         results = evaluate(gts, preds, conf, es)
@@ -333,19 +339,20 @@ def domain_split(item_out: dict, item_keys: dict[str, list[str]], gts: dict, det
         split = split_inputs(list(item_out), {d.name: d.cfg for d in detectors}, es["cladding_pattern"])
         days = day_labels(list(item_out))
         day_groups = sorted({d for d in days.values() if d}, key=day_order)
-        groups, sizes, status = {}, {}, {}
+        groups, sizes, status, group_inputs = {}, {}, {}, {}
         for det in detectors:
             def pool(label: str, names: list[str]) -> None:
                 keys = [k for n in names for k in item_keys[n]]
                 preds = {k: v for n in names for k, v in item_out[n][det.name]["preds"].items()}
                 groups[det.name][label] = evaluate({k: gts[k] for k in keys}, preds, model_conf(det, es), es)
                 sizes[det.name][label] = (len(names), len(keys), int(sum(len(gts[k]) for k in keys)))
+                group_inputs[det.name][label] = list(names)
 
             names = [n for n in item_out if det.name in item_out[n]]
             members: dict[tuple, list[str]] = {}
             for name in names:
                 members.setdefault(group_of(split, name, det.name), []).append(name)
-            groups[det.name], sizes[det.name], status[det.name] = {}, {}, {}
+            groups[det.name], sizes[det.name], status[det.name], group_inputs[det.name] = {}, {}, {}, {}
             for g in GROUPS:
                 if g in members:
                     pool(GROUP_LABEL[g], members[g])
@@ -362,7 +369,8 @@ def domain_split(item_out: dict, item_keys: dict[str, list[str]], gts: dict, det
                 if kept:
                     pool(label, kept)
         table = format_domain_table(split, groups, sizes, es["cladding_pattern"], status, days)
-        return {"split": split, "groups": groups, "group_status": status, "days": days, "table": table}
+        return {"split": split, "groups": groups, "group_status": status, "days": days, "table": table,
+                "group_inputs": group_inputs}
     except Exception as e:  # never lose the main report over this section
         print(f"\nControl vs cladding split failed, left out of the report: {type(e).__name__}: {e}")
         return None
@@ -489,12 +497,28 @@ def run_batch(batch_cfg: dict, run_dir: Path, metadata: dict, detectors: list[De
         print(f"\nPaper rows failed, left out of the report: {type(e).__name__}: {e}")
         paper = None
 
+    robust = None
+    if es["robustness"]:
+        try:  # an added section: never lose the main report over it
+            from .robustness import robustness_section
+            robust = robustness_section(item_out, item_keys, gts, {d.name: model_conf(d, es) for d in detectors},
+                                        pooled, domain, es)
+            (run_dir / "robustness.json").write_text(json.dumps(robust["json"], indent=2))
+            write_csv(run_dir / "robustness_rows.csv", robust["rows"])
+            print("\n" + robust["table"])
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            print(f"\nRobustness section failed, left out of the report: {type(e).__name__}: {e}")
+            robust = None
+
     header = summary_header(run_dir.name, pooled_ds_info, es)
     header[1:1] = [f"Batch inputs   : {len(item_out)} evaluated, {len(skipped)} skipped"]
     write_results(run_dir, header, pooled,
                   extra=["", table] + (["", domain["table"]] if domain else [])
                   + (["", "Skipped:"] + [f"  {s}" for s in skipped] if skipped else [])
-                  + (["", paper] if paper else []),
+                  + (["", paper] if paper else [])
+                  + (["", robust["table"]] if robust else []),
                   per_input={n: {m: o["results"] for m, o in out.items()} for n, out in item_out.items()})
     # Run-level metrics.json / metrics.csv also carry every input's results.
     (run_dir / "metrics.json").write_text(json.dumps({

@@ -1,0 +1,87 @@
+{
+  "_readme": "The paper's result figures: the 12 runs of the paper re-scored on all 8 test videos (output/paper8_*, written by run_paper_eval_8vid.py), not the earlier 5-video runs. All are 640 px input. Same settings as figures.example.json, whose _readme explains each one; this file is self-contained so the paper figures do not change when figures.json does. paper_check holds the values of Tables 2-4 and 6 of the paper, compared with what is loaded (3 d.p.) and never plotted.",
+
+  "evaluation_figures": {
+    "runs": [
+      {"run": "paper8_yolo11s_ds1", "model": "YOLO11s", "stage": "DS1"},
+      {"run": "paper8_yolo11s_ds1_mosaic025", "model": "YOLO11s", "stage": "DS1 (DS2 settings)"},
+      {"run": "paper8_yolo11s_ds2_unpruned", "model": "YOLO11s", "stage": "DS2 unpruned"},
+      {"run": "paper8_yolo11s_ds2_pruned", "model": "YOLO11s", "stage": "DS2 pruned"},
+      {"run": "paper8_yolo12s_ds1", "model": "YOLO12s", "stage": "DS1"},
+      {"run": "paper8_yolo12s_ds1_mosaic025", "model": "YOLO12s", "stage": "DS1 (DS2 settings)"},
+      {"run": "paper8_yolo12s_ds2_unpruned", "model": "YOLO12s", "stage": "DS2 unpruned"},
+      {"run": "paper8_yolo12s_ds2_pruned", "model": "YOLO12s", "stage": "DS2 pruned"},
+      {"run": "paper8_rtdetrv2_ds1", "model": "RT-DETRv2", "stage": "DS1"},
+      {"run": "paper8_rtdetrv2_ds2_unpruned", "model": "RT-DETRv2", "stage": "DS2 unpruned"},
+      {"run": "paper8_rtdetrv2_ds2_pruned", "model": "RT-DETRv2", "stage": "DS2 pruned"},
+      {"run": "paper8_dino_ds1", "model": "DINO", "stage": "DS1"}
+    ],
+    "names": {"overall": "overall_paper8", "generalisation": "generalisation_paper8"},
+    "save_dir": null,
+    "width_in": 5.08,
+    "height_in": 2.0,
+    "font_pt": 7,
+    "dpi": 300,
+    "input_size": 640,
+    "datasets": {
+      "DS1": ["ft2_3_fulldataset_18082026"],
+      "DS2 unpruned": ["ft2_3_fulldataset_2_25092026"],
+      "DS2 pruned": ["ft2_3_fulldataset_2_25092026_pruned_29092026_2"]
+    },
+    "yolo_augmentation": {
+      "default": {"mosaic": 1.0, "close_mosaic": 10},
+      "ds2": {"mosaic": 0.25, "close_mosaic": 15}
+    },
+    "tick_labels": {
+      "DS1": "DS1",
+      "DS1 (DS2 settings)": "DS1\nmosaic\n0.25",
+      "DS2 unpruned": "DS2",
+      "DS2 pruned": "DS2-P"
+    },
+    "overall": {
+      "metrics": [
+        {"key": "AP50", "title": "AP50"},
+        {"key": "AP50:95", "title": "AP50:95"},
+        {"key": "F1", "title": "Best F1"}
+      ]
+    },
+    "generalisation": {
+      "models": ["YOLO11s", "YOLO12s", "RT-DETRv2"],
+      "stages": ["DS1", "DS2 unpruned", "DS2 pruned"],
+      "ds1_source": {"YOLO11s": "DS1 (DS2 settings)", "YOLO12s": "DS1 (DS2 settings)", "RT-DETRv2": "DS1"},
+      "conditions": [
+        {"group": "Control (all)", "title": "Control"},
+        {"group": "C04", "title": "C04 (cladding,\nsame session)"},
+        {"group": "C02", "title": "C02 (cladding,\nnew day)"},
+        {"group": "C03", "title": "C03 (cladding,\nnew day)"}
+      ]
+    },
+    "paper_check": {
+      "overall": [
+        {"model": "YOLO11s", "stage": "DS1", "AP50": 0.337, "AP50:95": 0.125, "F1": 0.420},
+        {"model": "YOLO11s", "stage": "DS1 (DS2 settings)", "AP50": 0.357, "AP50:95": 0.132, "F1": 0.503},
+        {"model": "YOLO11s", "stage": "DS2 unpruned", "AP50": 0.422, "AP50:95": 0.168, "F1": 0.508},
+        {"model": "YOLO11s", "stage": "DS2 pruned", "AP50": 0.432, "AP50:95": 0.177, "F1": 0.501},
+        {"model": "YOLO12s", "stage": "DS1", "AP50": 0.308, "AP50:95": 0.115, "F1": 0.406},
+        {"model": "YOLO12s", "stage": "DS1 (DS2 settings)", "AP50": 0.339, "AP50:95": 0.132, "F1": 0.446},
+        {"model": "YOLO12s", "stage": "DS2 unpruned", "AP50": 0.447, "AP50:95": 0.169, "F1": 0.527},
+        {"model": "YOLO12s", "stage": "DS2 pruned", "AP50": 0.455, "AP50:95": 0.175, "F1": 0.542},
+        {"model": "RT-DETRv2", "stage": "DS1", "AP50": 0.356, "AP50:95": 0.144, "F1": 0.448},
+        {"model": "RT-DETRv2", "stage": "DS2 unpruned", "AP50": 0.416, "AP50:95": 0.175, "F1": 0.507},
+        {"model": "RT-DETRv2", "stage": "DS2 pruned", "AP50": 0.479, "AP50:95": 0.201, "F1": 0.546},
+        {"model": "DINO", "stage": "DS1", "AP50": 0.337, "AP50:95": 0.137, "F1": 0.406}
+      ],
+      "generalisation": [
+        {"model": "YOLO11s", "stage": "DS1 (DS2 settings)", "Control (all)": 0.550, "C04": 0.398, "C02": 0.186, "C03": 0.746},
+        {"model": "YOLO11s", "stage": "DS2 unpruned", "Control (all)": 0.624, "C04": 0.513, "C02": 0.253, "C03": 0.837},
+        {"model": "YOLO11s", "stage": "DS2 pruned", "Control (all)": 0.618, "C04": 0.481, "C02": 0.292, "C03": 0.836},
+        {"model": "YOLO12s", "stage": "DS1 (DS2 settings)", "Control (all)": 0.608, "C04": 0.324, "C02": 0.162, "C03": 0.667},
+        {"model": "YOLO12s", "stage": "DS2 unpruned", "Control (all)": 0.581, "C04": 0.439, "C02": 0.391, "C03": 0.827},
+        {"model": "YOLO12s", "stage": "DS2 pruned", "Control (all)": 0.644, "C04": 0.544, "C02": 0.313, "C03": 0.778},
+        {"model": "RT-DETRv2", "stage": "DS1", "Control (all)": 0.566, "C04": 0.306, "C02": 0.210, "C03": 0.727},
+        {"model": "RT-DETRv2", "stage": "DS2 unpruned", "Control (all)": 0.553, "C04": 0.465, "C02": 0.332, "C03": 0.807},
+        {"model": "RT-DETRv2", "stage": "DS2 pruned", "Control (all)": 0.678, "C04": 0.578, "C02": 0.288, "C03": 0.813}
+      ]
+    }
+  }
+}

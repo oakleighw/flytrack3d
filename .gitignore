@@ -8,6 +8,7 @@ __pycache__/
 # Local configs (contain private paths) - only the *.example.json templates next to them are tracked
 /configs/**/*.json
 !/configs/**/*.example.json
+!/configs/figures.paper8.json
 
 # Evaluation outputs (predictions, metrics, videos; metadata contains local paths)
 output/
@@ -16,3 +17,9 @@ weights/*.pt
 # One-off training queue for the paper (local only)
 /pipeline/step4_training/run_paper_queue.sh
 pipeline/step4_training/run_yolo11s_ds2_unpruned.sh
+
+# One-off training-epoch timing for the paper's cost table (local only)
+/pipeline/step5_evaluation/time_yolo_training.py
+
+# One-off re-run of the paper evaluation on all 8 test videos (local only)
+/pipeline/step5_evaluation/run_paper_eval_8vid.py
